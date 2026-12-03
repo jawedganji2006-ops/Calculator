@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="fa" dir="ltr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ماشین حساب</title>
+<style>
+:root{--bg:#111;--btn:#2a2a2a;--text:#fff;--op:#f59e0b}
+body.light{--bg:#f4f4f4;--btn:#fff;--text:#111}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:sans-serif}
+main{max-width:420px;margin:auto;padding:12px}
+#screen,#result{text-align:right;overflow-wrap:anywhere}
+#screen{font-size:32px;min-height:48px}
+#result{font-size:22px;opacity:.6;min-height:30px}
+#keys{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+button{height:52px;border:0;border-radius:12px;background:var(--btn);color:var(--text);font-size:18px}
+button.op{background:var(--op);color:#000}
+#lang{padding:8px;border-radius:8px;font-size:16px}
+#history div{direction:ltr;padding:8px;text-align:right;opacity:.8}
+main{padding-bottom:84px}
+.display{background:linear-gradient(135deg,#1e293b,#334155);color:#fff;border-radius:20px;padding:16px;margin:8px 0 12px}
+button{box-shadow:0 2px 4px #0003;cursor:pointer}
+button:active{transform:scale(.94)}
+.page[hidden]{display:none}
+nav{position:fixed;bottom:0;left:0;right:0;max-width:420px;margin:auto;display:flex;gap:6px;padding:10px;background:var(--bg)}
+nav button{flex:1;font-size:22px}
+nav button.on{background:var(--op);color:#000}
+.card{background:var(--btn);border-radius:14px;padding:12px;margin:10px 0}
+textarea,input,select{width:100%;padding:10px;margin:6px 0;border-radius:10px;border:1px solid #8886;background:var(--bg);color:var(--text);font-size:16px}
+input[type=color]{height:48px}
+.wide{width:100%;margin-top:6px}
+.sum{direction:ltr;text-align:right;font-size:20px}
+</style>
+</head>
+<body>
+<main>
+<section class="page" id="p0">
+<div class="display"><div id="screen">0</div>
+<div id="result"></div></div>
+<div id="keys"></div>
+<h4 id="title"></h4>
+<div id="history"></div>
+</section>
+<section class="page" id="p1" hidden>
+<h3 data-t="book"></h3>
+<input id="noteText" data-p="note">
+<input id="noteSum" data-p="sum" dir="ltr">
+<button class="wide op" id="add" data-t="save"></button>
+<div id="notes"></div>
+</section>
+<section class="page" id="p2" hidden>
+<h3 data-t="set"></h3>
+<div class="card"><label data-t="language"></label><select id="lang"></select>
+<label data-t="color"></label><input type="color" id="color" value="#f59e0b">
+<button class="wide" id="theme" data-t="theme"></button>
+<button class="wide" id="vib"></button>
+<button class="wide" id="clear" data-t="clear"></button></div>
+</section>
+<nav><button class="on">🧮</button><button>📒</button><button>⚙️</button></nav>
+</main>
+<script>
+// ۱. دکمه‌ها
+const keys=['DEG','☀','(',')','⌫',
+'sin','cos','tan','^','C',
+'log','ln','√','!','÷',
+'π','7','8','9','×',
+'e','4','5','6','-',
+'%','1','2','3','+',
+'Ans','00','0','.','='];
+let exp='',ans=0,deg=true;
+const $=id=>document.getElementById(id);
+
+// ۲. محاسبه: متن را حرف به حرف می‌خواند
+function calc(s){
+  let i=0;
+  const eat=t=>s.startsWith(t,i)?(i+=t.length,true):false;
+  function sum(){let v=term();for(;;){if(eat('+'))v+=term();else if(eat('-'))v-=term();else return v}}
+  function term(){let v=unary();for(;;){
+    if(eat('×'))v*=unary();
+    else if(eat('÷'))v/=unary();
+    else if(i<s.length&&/[(π√sctle\dA.]/.test(s[i]))v*=unary();
+    else return v}}
+  function unary(){return eat('-')?-unary():power()}
+  function power(){let v=postfix();return eat('^')?v**unary():v}
+  function postfix(){let v=atom();for(;;){
+    if(eat('!'))v=fact(v);else if(eat('%'))v/=100;else return v}}
+  function atom(){
+    if(eat('(')){const v=sum();eat(')');return v}
+    if(eat('π'))return Math.PI;
+    if(eat('e'))return Math.E;
+    if(eat('Ans'))return ans;
+    if(eat('√'))return Math.sqrt(unary());
+    for(const f of ['sin','cos','tan'])if(eat(f)){
+      const x=unary(),r=deg?x*Math.PI/180:x;
+      if(f==='tan'&&Math.abs(Math.cos(r))<1e-12)return NaN;
+      return Math[f](r)}
+    if(eat('log'))return Math.log10(unary());
+    if(eat('ln'))return Math.log(unary());
+    const m=s.slice(i).match(/^(\d+\.?\d*|\.\d+)/);
+    if(!m)throw Error();
+    i+=m[0].length;return Number(m[0]);
+  }
+  const v=sum();
+  if(i<s.length||!Number.isFinite(v))throw Error();
+  return Number(v.toPrecision(12));
+}
+function fact(n){
+  if(n<0||!Number.isInteger(n)||n>170)throw Error();
+  let r=1;for(let k=2;k<=n;k++)r*=k;return r;
+}
+
+// ۳. کار دکمه‌ها
+function press(k,btn){
+  if(k==='C')exp='';
+  else if(k==='⌫')exp=exp.replace(/(sin\(|cos\(|tan\(|log\(|ln\(|√\(|Ans|.)$/,'');
+  else if(k==='☀'){document.body.classList.toggle('light');store('light',document.body.classList.contains('light'))}
+  else if(k==='DEG'||k==='RAD'){deg=!deg;btn.textContent=deg?'DEG':'RAD'}
+  else if(k==='='){
+    if(!exp)return;
+    try{const v=calc(exp);
+      const row=document.createElement('div');
+      row.textContent=exp+' = '+v;
+      $('history').prepend(row);
+      ans=v;exp='';show();$('screen').textContent=v;return;
+    }catch{$('result').textContent=T('err');return}
+  }
+  else{
+    if(!exp&&/^[+×÷^%!]$|^-$/.test(k))exp='Ans';
+    exp+=['sin','cos','tan','log','ln','√'].includes(k)?k+'(':k;
+  }
+  show();
+}
+function show(){
+  $('screen').textContent=exp||'0';
+  try{$('result').textContent=exp?calc(exp):''}catch{$('result').textContent=''}
+}
+for(const k of keys){
+  const b=document.createElement('button');
+  b.textContent=k;
+  if('÷×-+='.includes(k))b.className='op';
+  b.onclick=()=>press(b.textContent,b);
+  $('keys').append(b);
+}
+
+// ۴. ذخیره در موبایل
+function store(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}
+function load(k,d){try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}}
+
+// ۵. زبان‌ها
+const names=['title','err','book','set','note','sum','save','language','color','theme','clear','vib','on','off','sure','del'];
+const L={
+fa:['فارسی','تاریخچه|خطا|کتابچهٔ محاسبات|تنظیمات|یادداشت (مثلاً: خرج خانه)|محاسبه (مثلاً: 250+100)|ذخیره|زبان|رنگ|روشن / تاریک|پاک کردن کتابچه|لرزش|فعال|غیرفعال|مطمئن هستی؟|حذف'],
+ps:['پښتو','تاریخچه|تېروتنه|د حساب کتابچه|تنظیمات|یادښت|حساب|ساتل|ژبه|رنګ|روښانه / تیاره|کتابچه پاکول|لړزه|فعال|غیرفعال|ډاډه یې؟|ړنګول'],
+en:['English','History|Error|Notebook|Settings|Note|Calculation|Save|Language|Color|Light / Dark|Clear notebook|Vibration|On|Off|Are you sure?|Delete'],
+ar:['العربية','السجل|خطأ|دفتر الحسابات|الإعدادات|ملاحظة|العملية الحسابية|حفظ|اللغة|اللون|فاتح / داكن|مسح الدفتر|الاهتزاز|مفعل|معطل|هل أنت متأكد؟|حذف'],
+tr:['Türkçe','Geçmiş|Hata|Hesap defteri|Ayarlar|Not|Hesap|Kaydet|Dil|Renk|Açık / Koyu|Defteri temizle|Titreşim|Açık|Kapalı|Emin misiniz?|Sil'],
+zh:['中文','历史记录|错误|记账本|设置|备注|算式|保存|语言|颜色|浅色 / 深色|清空记账本|振动|开|关|确定吗？|删除'],
+ko:['한국어','기록|오류|계산 노트|설정|메모|계산식|저장|언어|색상|밝게 / 어둡게|노트 지우기|진동|켜짐|꺼짐|확실합니까?|삭제']
+};
+const T=k=>L[lang][1].split('|')[names.indexOf(k)];
+let lang=load('lang','fa'),notes=load('notes',[]),vib=load('vib',true);
+if(!L[lang])lang='fa';
+function setLang(x){
+  lang=x;store('lang',x);
+  document.documentElement.lang=x;
+  const dir=['fa','ar','ps'].includes(x)?'rtl':'ltr';
+  document.querySelectorAll('[data-t],#title,#p1,#p2').forEach(n=>n.dir=dir);
+  document.querySelectorAll('[data-t]').forEach(n=>n.textContent=T(n.dataset.t));
+  document.querySelectorAll('[data-p]').forEach(n=>n.placeholder=T(n.dataset.p));
+  $('title').textContent=T('title');
+  $('vib').textContent=T('vib')+': '+T(vib?'on':'off');
+  $('result').textContent='';
+  drawNotes();
+}
+
+// ۶. کتابچه
+function drawNotes(){
+  $('notes').replaceChildren(...notes.map((n,i)=>{
+    const d=document.createElement('div'),t=document.createElement('div'),m=document.createElement('div'),x=document.createElement('button');
+    d.className='card';m.className='sum';
+    t.textContent=n.text;m.textContent=n.sum;
+    x.textContent=T('del');
+    x.onclick=()=>{if(confirm(T('sure'))){notes.splice(i,1);store('notes',notes);drawNotes()}};
+    d.append(t,m,x);return d;
+  }));
+}
+$('add').onclick=()=>{
+  const text=$('noteText').value.trim(),raw=$('noteSum').value.replace(/\s/g,'').replace(/\*/g,'×').replace(/\//g,'÷');
+  if(!text&&!raw)return;
+  let sum='';
+  if(raw)try{sum=raw+' = '+calc(raw)}catch{alert(T('err'));return}
+  notes.unshift({text,sum});store('notes',notes);
+  $('noteText').value=$('noteSum').value='';drawNotes();
+};
+
+// ۷. تنظیمات و صفحه‌ها
+const paint=c=>document.body.style.setProperty('--op',c);
+$('color').value=load('color','#f59e0b');paint($('color').value);
+$('color').oninput=e=>{paint(e.target.value);store('color',e.target.value)};
+if(load('light',false))document.body.classList.add('light');
+$('theme').onclick=()=>press('☀');
+$('vib').onclick=()=>{vib=!vib;store('vib',vib);setLang(lang)};
+$('clear').onclick=()=>{if(confirm(T('sure'))){notes=[];store('notes',notes);drawNotes()}};
+$('keys').addEventListener('click',()=>{if(vib&&navigator.vibrate)navigator.vibrate(20)});
+const tabs=[...document.querySelectorAll('nav button')];
+tabs.forEach((t,i)=>t.onclick=()=>tabs.forEach((u,j)=>{u.classList.toggle('on',i===j);$('p'+j).hidden=i!==j}));
+for(const k in L)$('lang').add(new Option(L[k][0],k));
+$('lang').value=lang;
+$('lang').onchange=e=>setLang(e.target.value);
+setLang(lang);
+
+</script>
+</body>
+</html>
